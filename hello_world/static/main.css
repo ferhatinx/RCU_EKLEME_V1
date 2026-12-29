@@ -369,6 +369,16 @@ button.muted:hover:not(:disabled) {
     font-weight: 800;
 }
 
+.sector-label-select {
+    min-width: 105px;
+    border: 0;
+    background: var(--sector-accent, var(--primary));
+    color: #07131f;
+    cursor: pointer;
+    font-weight: 800;
+    text-align: center;
+}
+
 .sector-assignment {
     display: flex;
     flex-direction: row;

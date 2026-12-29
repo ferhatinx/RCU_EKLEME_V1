@@ -391,6 +391,33 @@
             refreshView();
         }
 
+        function changeSectorNumber(sectorNumber, nextSectorNumber) {
+            const sector = state.sectors.find((item) => item.number === sectorNumber);
+            if (!sector || sectorNumber === nextSectorNumber) {
+                return;
+            }
+            if (state.sectors.some((item) => item.number === nextSectorNumber)) {
+                statusMessage.textContent = `Sector ${nextSectorNumber} already exists.`;
+                return;
+            }
+
+            sector.number = nextSectorNumber;
+            state.rows.forEach((row) => {
+                if (row.sector !== sectorNumber) {
+                    return;
+                }
+                const oldNameSuffix = String(row.retSelection || '').replace(/^S\d+_/, '');
+                row.sector = nextSectorNumber;
+                row.deviceNo = calculateDeviceNo(row.serial, nextSectorNumber);
+                const options = getRetOptions(row.code, nextSectorNumber, row.vendor);
+                row.retSelection = oldNameSuffix
+                    ? options.find((option) => option.endsWith(`_${oldNameSuffix}`)) || ''
+                    : '';
+            });
+            refreshView();
+            statusMessage.textContent = `RET’lerin sektörü Sector ${nextSectorNumber} olarak değiştirildi.`;
+        }
+
         function addSector() {
             if (!state.availableSubracks.length) {
                 statusMessage.textContent = 'Parse RET data before adding a sector.';
@@ -481,22 +508,27 @@
             }, {});
 
             entriesContainer.innerHTML = [...state.sectors]
-                .sort((a, b) => a.number - b.number)
-                .map(({ number: sector, subrack: assignedSubrack }) => {
-                    const sectorHue = sector === 1
+                .sort((a, b) => a.subrack - b.subrack || a.number - b.number)
+                .map(({ number: sector, subrack: assignedSubrack }, displayIndex) => {
+                    const displaySector = displayIndex + 1;
+                    const sectorHue = displaySector === 1
                         ? 0
-                        : sector === 2
+                        : displaySector === 2
                             ? 210
-                            : sector === 3
+                            : displaySector === 3
                                 ? 130
-                                : Math.round((sector * 137.508) % 360);
-                    const sectorStyle = sector <= 3
+                                : Math.round((displaySector * 137.508) % 360);
+                    const sectorStyle = displaySector <= 3
                             ? ''
                             : `style="--sector-accent: hsl(${sectorHue}, 90%, 65%); --sector-border: hsla(${sectorHue}, 85%, 60%, .75); --sector-wash: hsla(${sectorHue}, 85%, 55%, .28); --sector-row: hsla(${sectorHue}, 85%, 55%, .20); --sector-drop: hsla(${sectorHue}, 85%, 55%, .38)"`;
                     const rows = groupedBySector[sector] || [];
                     const subrackOptions = state.availableSubracks
                         .map((subrack) => `<option value="${subrack}" ${subrack === assignedSubrack ? 'selected' : ''}>Subrack ${subrack}</option>`)
                         .join('');
+                    const sectorNumberOptions = [1, 2, 3]
+                        .map((number) => `<option value="${number}" ${number === sector ? 'selected' : ''}>Sector ${number}</option>`)
+                        .join('');
+                    const showSectorNumberDropdown = state.sectors.length === 1;
                     const retRows = rows.map((row) => {
                         const options = getRetOptions(row.code, row.sector, row.vendor);
                         const scenarioOptions = ANTENNA_SCENARIOS
@@ -532,9 +564,11 @@
                     }).join('');
 
                     return `
-                        <section class="sector-group sector-color-${sector <= 3 ? sector : 'other'}" ${sectorStyle}>
+                        <section class="sector-group sector-color-${displaySector <= 3 ? displaySector : 'other'}" ${sectorStyle}>
                             <div class="sector-header">
-                                <span class="sector-label">Sector ${sector}</span>
+                                ${showSectorNumberDropdown
+                                    ? `<select class="sector-label sector-label-select" data-sector-number="${sector}" aria-label="RET’lerin sektörünü değiştir">${sectorNumberOptions}</select>`
+                                    : `<span class="sector-label">Sector ${displaySector}</span>`}
                                 <div class="sector-actions">
                                     <label class="sector-assignment">
                                         <span>Subrack No.</span>
@@ -972,6 +1006,10 @@
         buildOutput();
         entriesContainer.addEventListener('change', (event) => {
             const target = event.target;
+            if (target.matches('select[data-sector-number]')) {
+                changeSectorNumber(Number(target.dataset.sectorNumber), Number(target.value));
+                return;
+            }
             if (target.matches('select[data-sector]')) {
                 updateSectorSubrack(Number(target.dataset.sector), Number(target.value));
                 return;
